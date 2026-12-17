@@ -30,7 +30,8 @@ result = run_pipeline(
     encoder,
     method="tsne",
     cache_dir="./cache",
-    assign_class="quadrant_median",
-    assign_class_col="auto_class"
+    assign_class="gmm",
+    assign_class_col="auto_class",
+    assign_class_kwargs={"n_clusters": 8},
 )
 result.to_csv("merge_tsne_cleaned_tsne.csv", index=False)
