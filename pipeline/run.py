@@ -3,9 +3,9 @@ from encoders import MertEncoder
 from runner import run_pipeline
 
 dataset = CleanedMergeDataset(
-    metadata_csv="../data/merge/merge_audio/MERGE_Audio_Balanced/merge_audio_balanced_metadata.csv",
-    audio_dir="../data/merge/merge_audio/MERGE_Audio_Balanced",
-    av_values_csv="../data/merge/merge_audio/MERGE_Audio_Balanced/merge_audio_balanced_av_values.csv",
+    metadata_csv="./data/merge/merge_audio/MERGE_Audio_Balanced/merge_audio_balanced_metadata.csv",
+    audio_dir="./data/merge/merge_audio/MERGE_Audio_Balanced",
+    av_values_csv="./data/merge/merge_audio/MERGE_Audio_Balanced/merge_audio_balanced_av_values.csv",
     audio_filename="{Quadrant}/{Song}.mp3",
     metadata_columns=[
         "Song", "Quadrant", "Artist", "Title",
@@ -29,7 +29,7 @@ result = run_pipeline(
     dataset,
     encoder,
     method="tsne",
-    cache_dir="../cache",
+    cache_dir="./cache",
     assign_class="quadrant_median",
     assign_class_col="auto_class"
 )
