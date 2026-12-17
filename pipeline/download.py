@@ -1,6 +1,7 @@
 import os
 import sys
 import zipfile
+import pandas as pd
 from pathlib import Path
 
 import requests
@@ -63,26 +64,61 @@ def download_merge(root: Path, force: bool = False) -> Path:
 
 def find_merge_layout(extract_dir: Path):
     extract_dir = Path(extract_dir)
-    csvs = sorted(extract_dir.rglob("*.csv"))
-    if not csvs:
-        raise FileNotFoundError(f"No CSV found under {extract_dir}")
 
-    metadata = next(
-        (p for p in csvs if "metadata" in p.name.lower()), csvs[0]
+    metadata_csv = av_values_csv = None
+    for p in extract_dir.rglob("*.csv"):
+        try:
+            cols = pd.read_csv(p, nrows=0).columns.tolist()
+        except Exception:
+            continue
+        if metadata_csv is None and "Song" in cols and "Quadrant" in cols:
+            metadata_csv = p
+        elif (
+            av_values_csv is None
+            and "Song" in cols and "Arousal" in cols and "Valence" in cols
+        ):
+            av_values_csv = p
+        if metadata_csv and av_values_csv:
+            break
+    if metadata_csv is None:
+        raise FileNotFoundError(f"No MERGE metadata CSV under {extract_dir}")
+
+    songs = set(
+        pd.read_csv(metadata_csv, usecols=["Song"])["Song"].astype(str)
     )
 
-    audio_dirs = [
-        p for p in extract_dir.rglob("*")
-        if p.is_dir() and any(
-            q.suffix.lower() in {".wav", ".mp3", ".flac"}
-            for q in p.iterdir() if q.is_file()
-        )
+    q_dirs = [
+        d for d in extract_dir.rglob("Q*")
+        if d.is_dir() and d.name in {"Q1", "Q2", "Q3", "Q4"}
     ]
-    if not audio_dirs:
-        raise FileNotFoundError(f"No audio directory found under {extract_dir}")
+    if q_dirs:
+        parents = {d.parent for d in q_dirs}
+        if len(parents) == 1:
+            root = parents.pop()
+            sample = next(
+                (p for q in q_dirs for p in q.iterdir()
+                 if p.is_file() and p.stem in songs),
+                None,
+            )
+            if sample is not None:
+                template = f"{{Quadrant}}/{{Song}}{sample.suffix}"
+                return metadata_csv, root, av_values_csv, template
 
-    audio_dir = max(audio_dirs, key=lambda d: len(list(d.glob("*"))))
-    return metadata, audio_dir
+    best_dir, best_hits, best_ext = None, 0, ".wav"
+    for d in {p.parent for p in extract_dir.rglob("*") if p.is_file()}:
+        files = [p for p in d.iterdir() if p.is_file()]
+        hits = sum(1 for p in files if p.stem in songs)
+        if hits > best_hits:
+            best_dir, best_hits = d, hits
+            if hits:
+                sample = next(p for p in files if p.stem in songs)
+                best_ext = sample.suffix
+
+    if best_dir is None:
+        raise FileNotFoundError(
+            f"No directory with audio matching Song IDs under {extract_dir}"
+        )
+    return metadata_csv, best_dir, av_values_csv, "{Song}" + best_ext
 
 def main(
     data_root: str = "./data",
@@ -91,13 +127,27 @@ def main(
     data_root = Path(data_root)
 
     merge_dir = download_merge(data_root / "merge", force=force)
-    metadata_csv, audio_dir = find_merge_layout(merge_dir)
-    print(f"[merge] metadata: {metadata_csv}")
-    print(f"[merge] audio:    {audio_dir}")
+    metadata_csv, audio_dir, av_values_csv, audio_tmpl = find_merge_layout(merge_dir)
+    print(f"[merge] metadata:       {metadata_csv}")
+    print(f"[merge] audio:          {audio_dir}")
+    print(f"[merge] av_values:      {av_values_csv}")
+    print(f"[merge] audio template: {audio_tmpl}")
 
-    print("\nReady. Use these paths with MergeDataset / MertEncoder:")
-    print(f"  metadata_csv = {metadata_csv}")
-    print(f"  audio_dir    = {audio_dir}")
+    print("\nReady. Use these with MergeDataset / MertEncoder:")
+    print(f"  metadata_csv    = {metadata_csv}")
+    print(f"  audio_dir       = {audio_dir}")
+    print(f"  av_values_csv   = {av_values_csv}")
+    print(f"  audio_filename  = {audio_tmpl}")
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--data-root", default="./data")
+    parser.add_argument("--force", action="store_true")
+    args = parser.parse_args()
+    main(data_root=args.data_root, force=args.force)
 
 
 if __name__ == "__main__":

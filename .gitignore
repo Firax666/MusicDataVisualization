@@ -8,6 +8,11 @@ __pycache__/
 
 **/digest.txt
 **/pyvenv.cfg
+
+assets/
+data/
+cache/
+
 # Distribution / packaging
 .Python
 build/
