@@ -28,11 +28,10 @@ encoder = MertEncoder()
 result = run_pipeline(
     dataset,
     encoder,
-    method="tsne",
+    method="umap",
     cache_dir="./cache",
-    limit=200,
     assign_class="kmeans",
     assign_class_col="auto_class",
-    assign_class_kwargs={"n_clusters": 6},
+    assign_class_kwargs={"n_clusters": 12},
 )
 result.to_csv("merge_tsne_cleaned.csv", index=False)

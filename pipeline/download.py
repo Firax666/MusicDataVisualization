@@ -33,25 +33,66 @@ def download_merge(root: Path, force: bool = False) -> Path:
         return extract_dir
 
     if not zip_path.exists() or force:
-        print(f"[merge] downloading {MERGE_URL}")
-        with requests.get(MERGE_URL, stream=True) as r:
-            r.raise_for_status()
-            total = int(r.headers.get("content-length", 0))
-            done = 0
-            tmp = zip_path.with_suffix(".part")
-            with open(tmp, "wb") as f:
-                for chunk in r.iter_content(chunk_size=1 << 20):
-                    f.write(chunk)
-                    done += len(chunk)
-                    if total:
-                        pct = 100 * done / total
-                        sys.stdout.write(
-                            f"\r[merge] {_human(done)} / {_human(total)} "
-                            f"({pct:5.1f}%)"
-                        )
-                        sys.stdout.flush()
-            tmp.replace(zip_path)
-            print()
+        # Try the API endpoint first — it's more reliable for programmatic access
+        api_url = (
+            f"https://zenodo.org/api/records/{ZENODO_RECORD}"
+            f"/files/{MERGE_FILENAME}/content"
+        )
+        record_page = f"https://zenodo.org/records/{ZENODO_RECORD}"
+
+        headers = {
+            # A descriptive, identifiable UA — Zenodo rejects generic ones
+            "User-Agent": "merge-audio-fetcher/1.0 (Colab; https://zenodo.org)",
+            "Referer": record_page,
+            "Accept": "*/*",
+        }
+
+        # Use a Session so headers persist across any redirects
+        session = requests.Session()
+        session.headers.update(headers)
+
+        last_err = None
+        for url in (api_url, MERGE_URL):
+            print(f"[merge] downloading {url}")
+            try:
+                with session.get(url, stream=True, timeout=60) as r:
+                    if r.status_code == 403:
+                        last_err = f"403 from {url}"
+                        print(f"  -> {last_err}, trying next URL...")
+                        continue
+                    r.raise_for_status()
+
+                    total = int(r.headers.get("content-length", 0))
+                    done = 0
+                    tmp = zip_path.with_suffix(".part")
+                    with open(tmp, "wb") as f:
+                        for chunk in r.iter_content(chunk_size=1 << 20):
+                            if not chunk:
+                                continue
+                            f.write(chunk)
+                            done += len(chunk)
+                            if total:
+                                pct = 100 * done / total
+                                sys.stdout.write(
+                                    f"\r[merge] {_human(done)} / {_human(total)} "
+                                    f"({pct:5.1f}%)"
+                                )
+                                sys.stdout.flush()
+                    tmp.replace(zip_path)
+                    print()
+                    last_err = None
+                    break
+            except requests.HTTPError as e:
+                last_err = str(e)
+                print(f"  -> {last_err}, trying next URL...")
+                continue
+
+        if last_err is not None:
+            raise RuntimeError(
+                f"Download failed from all endpoints. Last error: {last_err}\n"
+                "If 403 persists, your Colab IP may be blocked by Zenodo — "
+                "email support@zenodo.org with your public IP."
+            )
     else:
         print(f"[merge] archive already present: {zip_path}")
 
