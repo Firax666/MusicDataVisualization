@@ -1,8 +1,16 @@
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
+from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.generics import CreateAPIView
 from rest_framework import status
 from .models import Song
 from .serializer import SongSerializer
+import json
+
+class SongCreate(CreateAPIView):
+    queryset = Song.objects.all()
+    serializer_class = SongSerializer
+    parser_classes = [MultiPartParser,FormParser]
 
 # Create your views here.
 
@@ -18,4 +26,11 @@ def results(request):
 @api_view(['GET'])
 def get_mock(request):
     data = SongSerializer(Song(name = "Hakuna Matata", label = "test", path="abc.wav", confidence = 2.3, scores = {"happy":31, "sad":95})).data
+    return Response(data)
+
+@api_view(['POST'])
+def get_by_id(request):
+    id = request.data.get("id")
+    print(id)
+    data = SongSerializer(Song.objects.get(id=id)).data
     return Response(data)
