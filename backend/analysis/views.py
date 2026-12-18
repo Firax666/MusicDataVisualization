@@ -3,8 +3,9 @@ from rest_framework.response import Response
 from rest_framework.parsers import MultiPartParser, FormParser
 from rest_framework.generics import CreateAPIView
 from rest_framework import status
-from .models import Song
-from .serializer import SongSerializer
+from .models import Song, SongTSNE
+from .serializer import SongSerializer, SongTSNESerializer
+
 import json
 
 class SongCreate(CreateAPIView):
@@ -31,6 +32,17 @@ def get_mock(request):
 @api_view(['POST'])
 def get_by_id(request):
     id = request.data.get("id")
-    print(id)
     data = SongSerializer(Song.objects.get(id=id)).data
+    return Response(data)
+
+@api_view(['GET'])
+def get_TSNE_all(request):
+    data = SongTSNESerializer(SongTSNE.objects.all(), many=True).data
+    return Response(data)
+
+@api_view(['POST'])
+def get_TSNE_random(request):
+    amount = request.data.get("amount")
+    # may lag on larger tables
+    data = SongTSNESerializer(SongTSNE.objects.order_by("?")[:amount], many=True).data
     return Response(data)
