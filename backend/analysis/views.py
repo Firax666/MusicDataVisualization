@@ -40,9 +40,9 @@ def get_TSNE_all(request):
     data = SongTSNESerializer(SongTSNE.objects.all(), many=True).data
     return Response(data)
 
-@api_view(['POST'])
-def get_TSNE_random(request):
-    amount = request.data.get("amount")
+@api_view(['GET'])
+def get_TSNE_random(request,amount):
+    # amount = request.data.get("amount")
     # may lag on larger tables
     data = SongTSNESerializer(SongTSNE.objects.order_by("?")[:amount], many=True).data
     return Response(data)

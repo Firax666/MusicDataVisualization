@@ -8,5 +8,5 @@ urlpatterns = [
     path('',view=get_by_id, name="id"),
     path('upload/',view=SongCreate.as_view(), name="upload"),
     path('all_TSNE/',view=get_TSNE_all, name="tsne_all"),
-    path('random_TSNE/',view=get_TSNE_random, name="tsne_random"),
+    path('random_TSNE/<int:amount>',view=get_TSNE_random, name="tsne_random"),
 ]
