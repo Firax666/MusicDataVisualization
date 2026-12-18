@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { categoryColors } from "../data/mockData";
+import { categoryColors } from "../data/fetchData";
 
 export default function ScatterPlot({ tracks, selectedTrack, onSelect }) {
   const canvasRef = useRef(null);

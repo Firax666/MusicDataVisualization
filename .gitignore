@@ -10,7 +10,7 @@ __pycache__/
 **/pyvenv.cfg
 
 assets/
-data/
+# data/ // there is data folder in frontend that is responsible for pulling from api
 cache/
 
 # Distribution / packaging
@@ -233,4 +233,4 @@ __marimo__/
 
 # Media
 media/
-data/
+backend/data/

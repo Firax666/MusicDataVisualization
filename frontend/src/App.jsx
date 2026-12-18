@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import ScatterPlot from "./components/ScatterPlot.jsx";
 import StatCard from "./components/StatCard.jsx";
 import { getDatasetInfo, getTracks } from "./data/dataProvider.js";
-import { categoryColors, categoryLabels } from "./data/mockData.js";
+import { categoryColors, categoryLabels } from "./data/fetchData.js";
 
 export default function App() {
   const [tracks, setTracks] = useState([]);
