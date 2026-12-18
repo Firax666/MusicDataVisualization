@@ -93,28 +93,35 @@ BROAD_GENRE_MAP = {
     "Glitch": "Experimental", "Noise-Rock": "Experimental",
     "Post-Rock": "Experimental", "Avant-Garde": "Experimental",
     "Holiday": "Holiday", "Holidays": "Holiday", "Christmas": "Holiday",
+    "Classical":        "Classical",
+    "Latin":            "Latin",
+    "Reggae":           "Reggae",
+    "Religious":        "Religious",
+    "Comedy/Spoken":    "Comedy/Spoken",
+    "Children's":       "Children's",
+    "Progressive Rock": "Rock",
+    "Adult Contemporary":             "Pop/Rock",
+    "Art Rock":                       "Rock",
+    "Black Gospel":                   "Religious",
+    "Latin Pop":                      "Latin",
+    "Nashville Sound/Countrypolitan": "Country",
+    "Political Rap":                  "Hip-Hop/Rap",
+    "Proto-Punk":                     "Punk",
+    "Rockabilly":                     "Rock & Roll",
+    "Southern Soul":                  "R&B/Soul",
+    "Traditional Pop":                "Pop",
 }
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 def split_list(value):
     if pd.isna(value) or not str(value).strip():
         return []
     return [x.strip() for x in str(value).split(",") if x.strip()]
 
-def parse_weights(value):
-    if pd.isna(value) or not str(value).strip():
-        return []
-    out = []
-    for x in str(value).split(","):
-        x = x.strip()
-        if x:
-            try:
-                out.append(float(x))
-            except ValueError:
-                out.append(0.0)
-    return out
+
+# NOTE: parse_weights() was removed — weights are no longer used.
+# Genres and moods are treated as already ordered by relevance
+# (most relevant first), which matches the AllMusic export format.
+
 
 def parse_year(value):
     """Extract 4-digit year from '1970-??-??', '20/06/2005', '1995', NaN, ..."""
@@ -127,6 +134,7 @@ def parse_year(value):
             return y
     return None
 
+
 def get_decade(year):
     if year is None or pd.isna(year):
         return None
@@ -135,41 +143,54 @@ def get_decade(year):
     except (ValueError, TypeError):
         return None
 
-def reduce_moods(moods_str, weights_str, top_n=5):
-    moods = split_list(moods_str)
-    if not moods:
-        return []
-    weights = parse_weights(weights_str)
-    if weights and len(weights) == len(moods):
-        paired = sorted(zip(moods, weights), key=lambda x: x[1], reverse=True)
-        return [m for m, _ in paired[:top_n]]
-    return moods[:top_n]
 
-def clean_genres(genres_str, weights_str, styles_str=None):
+def reduce_moods(moods_str, top_n=5):
+    """
+    Top-N moods by order (most relevant first).
+    Weights are intentionally ignored — the source list is already sorted.
+    """
+    return split_list(moods_str)[:top_n]
+
+
+def clean_genres(genres_str, styles_str=None, max_subgenres=5):
+    """
+    Determine main_genre and subgenres by order only.
+
+    - main_genre  = Genres[0], mapped through BROAD_GENRE_MAP
+    - subgenres   = remaining Genres + Styles, in order, deduped,
+                    capped at max_subgenres, with the mapped main_genre
+                    excluded so it doesn't appear twice.
+    """
     genres = split_list(genres_str)
     styles = split_list(styles_str)
 
     main_genre = None
     if genres:
-        weights = parse_weights(weights_str)
-        if weights and len(weights) == len(genres):
-            top = sorted(zip(genres, weights), key=lambda x: x[1],
-                         reverse=True)[0][0]
-        else:
-            top = genres[0]
-        main_genre = BROAD_GENRE_MAP.get(top, top)
+        main_genre = BROAD_GENRE_MAP.get(genres[0], genres[0])
 
-    seen, subgenres = set(), []
+    # Exclude the mapped main from subgenres. Note we deliberately do NOT
+    # exclude the raw top genre — if Genres[0] was e.g. "Art Rock" and the
+    # map folded it to "Rock", we still want "Art Rock" recorded as a
+    # subgenre so the specific label is preserved.
+    seen = set()
+    if main_genre:
+        seen.add(main_genre)
+
+    subgenres = []
     for g in genres + styles:
-        if g and g != main_genre and g not in seen:
+        if g and g not in seen:
             seen.add(g)
             subgenres.append(g)
+            if len(subgenres) >= max_subgenres:
+                break
     return main_genre, subgenres
+
 
 # ---------------------------------------------------------------------------
 # Public entry point
 # ---------------------------------------------------------------------------
-def apply_cleanup(df: pd.DataFrame, top_moods: int = 5) -> pd.DataFrame:
+def apply_cleanup(df: pd.DataFrame, top_moods: int = 5,
+                  max_subgenres: int = 5) -> pd.DataFrame:
     """
     Adds cleaned columns to `df` (does NOT drop any existing columns):
       release_year, release_decade, duration, moods, main_genre, subgenres
@@ -194,24 +215,21 @@ def apply_cleanup(df: pd.DataFrame, top_moods: int = 5) -> pd.DataFrame:
     if "Duration" in out.columns:
         out["duration"] = pd.to_numeric(out["Duration"], errors="coerce")
 
-    # --- moods (top N, semicolon-joined) ---
+    # --- moods (first N, semicolon-joined, order-based) ---
     reduced = []
     for i in range(len(out)):
-        m = out["MoodsAll"].iloc[i]        if "MoodsAll"        in out.columns else None
-        w = out["MoodsAllWeights"].iloc[i] if "MoodsAllWeights" in out.columns else None
+        m = out["MoodsAll"].iloc[i] if "MoodsAll" in out.columns else None
         if pd.isna(m) or not str(m).strip():
             m = out["Moods"].iloc[i] if "Moods" in out.columns else None
-            w = None
-        reduced.append("; ".join(reduce_moods(m, w, top_n=top_moods)))
+        reduced.append("; ".join(reduce_moods(m, top_n=top_moods)))
     out["moods"] = reduced
 
-    # --- genres (main + subgenres) ---
+    # --- genres (main + subgenres, order-based) ---
     main_g, sub_g = [], []
     for i in range(len(out)):
-        g = out["Genres"].iloc[i]        if "Genres"        in out.columns else None
-        w = out["GenreWeights"].iloc[i]  if "GenreWeights"  in out.columns else None
-        s = out["Styles"].iloc[i]        if "Styles"        in out.columns else None
-        mg, sg = clean_genres(g, w, s)
+        g = out["Genres"].iloc[i] if "Genres" in out.columns else None
+        s = out["Styles"].iloc[i] if "Styles" in out.columns else None
+        mg, sg = clean_genres(g, s, max_subgenres=max_subgenres)
         main_g.append(mg)
         sub_g.append("; ".join(sg))
     out["main_genre"] = main_g
